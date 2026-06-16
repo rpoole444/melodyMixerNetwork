@@ -237,6 +237,24 @@ export type StreamManifest = {
   }>;
 };
 
+export type StreamStatus = {
+  station: string;
+  checked_at: string;
+  configured: boolean;
+  status: "setup_needed" | "online" | "offline";
+  stream_url?: string | null;
+  stream_reachable: boolean;
+  stream_detail?: string;
+  azuracast?: {
+    configured: boolean;
+    base_url?: string | null;
+    station_id?: string | null;
+    station_shortcode?: string | null;
+    api_key_configured?: boolean;
+    now_playing_url?: string | null;
+  };
+};
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api/v1";
 
 const AUTH_TOKEN_KEY = "melody_mixer_auth_token";
@@ -565,6 +583,14 @@ export const api = {
 
   async listPublicSchedule(): Promise<PlaylistRecord[]> {
     const response = await authFetch(`${API_BASE_URL}/station/schedule`);
+
+    return handleResponse(response);
+  },
+
+  async getStreamStatus(): Promise<StreamStatus> {
+    const response = await authFetch(`${API_BASE_URL}/station/stream_status`, {
+      cache: "no-store",
+    });
 
     return handleResponse(response);
   },

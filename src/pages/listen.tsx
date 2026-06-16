@@ -1,5 +1,5 @@
 import Header from "@/components/Header";
-import { api, PlaylistRecord } from "@/lib/api";
+import { api, PlaylistRecord, StreamStatus } from "@/lib/api";
 import { formatStationDateTime, STATION_TIME_LABEL } from "@/lib/stationTime";
 import { useEffect, useMemo, useState } from "react";
 import { BRAND } from "@/lib/brand";
@@ -29,11 +29,14 @@ const isPlayingNow = (show: PlaylistRecord, now: Date) => {
 
 const HumanFrequencyListen = () => {
   const [shows, setShows] = useState<PlaylistRecord[]>([]);
+  const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null);
   const [message, setMessage] = useState("");
+  const [streamMessage, setStreamMessage] = useState("");
   const [now, setNow] = useState(new Date());
 
   useEffect(() => {
     loadSchedule();
+    loadStreamStatus();
   }, []);
 
   useEffect(() => {
@@ -53,6 +56,18 @@ const HumanFrequencyListen = () => {
     }
   };
 
+  const loadStreamStatus = async () => {
+    setStreamMessage("Checking the live signal...");
+
+    try {
+      const status = await api.getStreamStatus();
+      setStreamStatus(status);
+      setStreamMessage("");
+    } catch (error) {
+      setStreamMessage(error instanceof Error ? error.message : "Could not check the live stream.");
+    }
+  };
+
   const orderedShows = useMemo(
     () => [...shows].sort((a, b) => new Date(a.scheduled_at || "").getTime() - new Date(b.scheduled_at || "").getTime()),
     [shows],
@@ -61,6 +76,8 @@ const HumanFrequencyListen = () => {
   const currentShow = orderedShows.find((show) => isPlayingNow(show, now));
   const nextShow = orderedShows.find((show) => show.scheduled_at && new Date(show.scheduled_at) > now);
   const upcomingShows = orderedShows.filter((show) => show.scheduled_at && new Date(show.scheduled_at) >= now).slice(0, 8);
+  const liveStreamUrl = streamStatus?.stream_url || STREAM_URL;
+  const streamLabel = streamStatus?.status === "online" ? "Online" : streamStatus?.status === "offline" ? "Offline" : "Setup needed";
 
   return (
     <main className="hf-shell">
@@ -82,13 +99,26 @@ const HumanFrequencyListen = () => {
               <p className="hf-kicker">Live signal</p>
               <h2 className="mt-3 font-display text-3xl">{currentShow?.name || "The signal is warming up"}</h2>
               <p className="mt-2 text-sm text-paper/50">{currentShow ? `Hosted by ${currentShow.host_name}` : "The live player comes online with the broadcast stream."}</p>
-              {STREAM_URL ? (
-                <audio controls src={STREAM_URL} className="mt-5 w-full" />
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                <span className={`rounded-full px-3 py-1 font-semibold ${streamStatus?.status === "online" ? "bg-emerald-400/15 text-emerald-200" : streamStatus?.status === "offline" ? "bg-red-400/15 text-red-200" : "bg-signal/15 text-[#ffd5c9]"}`}>
+                  Stream {streamLabel}
+                </span>
+                {streamStatus?.azuracast?.configured && <span className="rounded-full bg-cobalt/15 px-3 py-1 font-semibold text-blue-200">AzuraCast ready</span>}
+              </div>
+              {liveStreamUrl ? (
+                <>
+                  <audio controls src={liveStreamUrl} className="mt-5 w-full" />
+                  {streamStatus?.stream_detail && <p className="mt-3 text-xs text-paper/45">{streamStatus.stream_detail}</p>}
+                </>
               ) : (
                 <div className="hf-notice mt-5">
                   Live streaming is the next broadcast milestone. The published schedule is already available below.
                 </div>
               )}
+              {streamMessage && <p className="mt-3 text-sm text-paper/50">{streamMessage}</p>}
+              <button type="button" onClick={loadStreamStatus} className="mt-4 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:border-signal">
+                Check Signal
+              </button>
             </section>
           </div>
         </div>
