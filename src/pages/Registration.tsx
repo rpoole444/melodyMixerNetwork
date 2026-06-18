@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Header from "@/components/Header";
 import { api, RegistrationInput } from "@/lib/api";
@@ -22,6 +22,21 @@ const RegistrationPage = () => {
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    if (!router.isReady) return;
+
+    const invite = Array.isArray(router.query.invite) ? router.query.invite[0] : router.query.invite;
+    const email = Array.isArray(router.query.email) ? router.query.email[0] : router.query.email;
+
+    if (!invite && !email) return;
+
+    setUser((current) => ({
+      ...current,
+      inviteCode: invite ? invite.toUpperCase() : current.inviteCode,
+      email: email || current.email,
+    }));
+  }, [router.isReady, router.query.email, router.query.invite]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -51,7 +66,7 @@ const RegistrationPage = () => {
     setMessage("");
 
     try {
-      await api.register(user);
+      await api.register({ ...user, email: user.email.trim(), inviteCode: user.inviteCode.trim().toUpperCase() });
       setMessage("Host registration saved. Redirecting to sign in.");
       setTimeout(() => router.push("/"), 1200);
     } catch (error) {
@@ -71,6 +86,11 @@ const RegistrationPage = () => {
           <p className="mt-3 max-w-2xl text-paper/70">
             {BRAND.name} is invite-only while the host community takes shape. Use the code sent by a station admin.
           </p>
+          <div className="mt-5 grid gap-3 rounded-xl border border-cobalt/35 bg-cobalt/10 p-4 text-sm text-paper/75 md:grid-cols-3">
+            <p><span className="font-semibold text-blue-100">1.</span> Use the exact email from your invite.</p>
+            <p><span className="font-semibold text-blue-100">2.</span> Add the invite code from the admin message.</p>
+            <p><span className="font-semibold text-blue-100">3.</span> Create a host profile listeners and admins can recognize.</p>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="rounded-xl border border-white/10 bg-ink-soft p-5 sm:p-8">
@@ -96,6 +116,7 @@ const RegistrationPage = () => {
                   type={name.toLowerCase().includes("password") ? "password" : name === "email" ? "email" : "text"}
                   value={user[name as keyof RegistrationInput] || ""}
                   onChange={handleChange}
+                  autoComplete={name === "email" ? "email" : name.toLowerCase().includes("password") ? "new-password" : undefined}
                   className="mt-2 w-full rounded-xl border border-paper/15 bg-ink px-3 py-3 text-white outline-none focus:border-signal"
                 />
                 {errors[name] && <span className="mt-1 block text-xs text-red-200">{errors[name]}</span>}

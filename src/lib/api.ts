@@ -537,6 +537,15 @@ export const api = {
     return handleResponse(response);
   },
 
+  async deleteAudioFile(id: number): Promise<void> {
+    const response = await authFetch(`${API_BASE_URL}/audio_files/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+
+    await handleResponse(response);
+  },
+
   async createShow(show: ShowInput, onProgress?: (percent: number) => void): Promise<PlaylistRecord> {
     return xhrRequest<PlaylistRecord>(`${API_BASE_URL}/playlists`, "POST", buildShowFormData(show), onProgress);
   },
@@ -551,6 +560,15 @@ export const api = {
 
   async updateShow(id: number, show: ShowInput, onProgress?: (percent: number) => void): Promise<PlaylistRecord> {
     return xhrRequest<PlaylistRecord>(`${API_BASE_URL}/playlists/${id}`, "PATCH", buildShowFormData(show), onProgress);
+  },
+
+  async deleteShow(id: number): Promise<void> {
+    const response = await authFetch(`${API_BASE_URL}/playlists/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+
+    await handleResponse(response);
   },
 
   async requestPasswordReset(email: string): Promise<string> {
