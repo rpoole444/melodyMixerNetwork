@@ -96,6 +96,24 @@ const StationReview = () => {
     setShows((current) => current.map((show) => (show.id === nextShow.id ? nextShow : show)));
   };
 
+  const deleteShow = async (show: PlaylistRecord) => {
+    const confirmed = window.confirm(
+      `Delete "${show.name}" from the station queue? This removes the show record, schedule, stream package, and generated master. Reusable library tracks are kept.`,
+    );
+    if (!confirmed) return;
+
+    setBusyId(show.id);
+    try {
+      await api.deleteShow(show.id);
+      setShows((current) => current.filter((item) => item.id !== show.id));
+      setMessage(`${show.name} was deleted from the station queue.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete this show.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const markReady = async (show: PlaylistRecord) => {
     const issues = showReadinessIssues(show);
     if (issues.length > 0) {
@@ -388,6 +406,14 @@ const StationReview = () => {
                     className="rounded-xl border border-white/15 px-4 py-3 font-semibold text-white hover:border-signal disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Queue Stream Package
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteShow(show)}
+                    disabled={busyId === show.id}
+                    className="rounded-xl border border-red-300/40 px-4 py-3 font-semibold text-red-100 hover:border-red-300 disabled:cursor-wait disabled:opacity-50"
+                  >
+                    Delete Show
                   </button>
                 </div>
               </div>

@@ -25,6 +25,7 @@ const Library = () => {
   const [filters, setFilters] = useState(initialFilters);
   const [visibleCount, setVisibleCount] = useState(24);
   const [message, setMessage] = useState("");
+  const [deletingAudioId, setDeletingAudioId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -64,6 +65,28 @@ const Library = () => {
       ? { audioFileId: audioFile.id }
       : { showId: selectedShowId, audioFileId: audioFile.id };
     router.push({ pathname: "/CreateShow", query });
+  };
+
+  const deleteAudioFile = async (audioFile: AudioFileRecord) => {
+    const canDelete = user?.role === "admin" || audioFile.owned_by_current_user;
+    if (!canDelete) return;
+
+    const label = audioFile.title || audioFile.name;
+    const confirmed = window.confirm(
+      `Delete "${label}" from the station library? If this audio is used in a show lineup, the show will stay but the item will be marked missing audio.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingAudioId(audioFile.id);
+    try {
+      await api.deleteAudioFile(audioFile.id);
+      setAudioFiles((current) => current.filter((item) => item.id !== audioFile.id));
+      setMessage(`${label} was deleted from the library.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete this audio file.");
+    } finally {
+      setDeletingAudioId(null);
+    }
   };
 
   return (
@@ -147,7 +170,7 @@ const Library = () => {
 
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-3 text-sm text-paper/50">
                 <span>{filteredAudio.length} matching item{filteredAudio.length === 1 ? "" : "s"}</span>
-                <span>{audioFiles.filter((audioFile) => audioFile.owned_by_current_user).length} uploaded by you</span>
+                <span>{user.role === "admin" ? "Admin view includes private host uploads" : `${audioFiles.filter((audioFile) => audioFile.owned_by_current_user).length} uploaded by you`}</span>
               </div>
 
               {message && <p className="p-5 text-[#ffd5c9]">{message}</p>}
@@ -172,9 +195,21 @@ const Library = () => {
                         {audioFile.url && <audio controls preload="none" src={audioFile.url} className="mt-3 w-full" />}
                       </details>
                     </div>
-                    <button type="button" onClick={() => addToShow(audioFile)} className="rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-ink hover:bg-[#ff7658]">
-                      Add to Show
-                    </button>
+                    <div className="grid gap-2">
+                      <button type="button" onClick={() => addToShow(audioFile)} className="rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-ink hover:bg-[#ff7658]">
+                        Add to Show
+                      </button>
+                      {(user.role === "admin" || audioFile.owned_by_current_user) && (
+                        <button
+                          type="button"
+                          disabled={deletingAudioId === audioFile.id}
+                          onClick={() => deleteAudioFile(audioFile)}
+                          className="rounded-xl border border-red-300/35 px-4 py-3 text-sm font-semibold text-red-100 hover:border-red-300 disabled:cursor-wait disabled:opacity-60"
+                        >
+                          {deletingAudioId === audioFile.id ? "Deleting..." : "Delete Audio"}
+                        </button>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>

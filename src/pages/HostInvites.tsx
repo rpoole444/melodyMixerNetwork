@@ -82,11 +82,13 @@ const HostInvites = () => {
   };
 
   const copyInviteMessage = async (invitation: HostInvitationRecord) => {
-    const registrationUrl = `${window.location.origin}/Registration`;
+    const registrationUrl = new URL("/Registration", window.location.origin);
+    registrationUrl.searchParams.set("invite", invitation.code);
+    if (invitation.email) registrationUrl.searchParams.set("email", invitation.email);
     const recipient = invitation.email ? `Hi,\n\n` : "";
     const note = invitation.notes ? `\n\nShow idea / station note:\n${invitation.notes}` : "";
     const expiration = invitation.expires_at ? `\n\nThis code expires ${formatStationDateTime(invitation.expires_at)}.` : "";
-    const message = `${recipient}You’re invited to host a show on ${BRAND.name} — ${BRAND.tagline.toLowerCase()}, presented by Alpine Groove Guide.\n\nRegister here: ${registrationUrl}\nInvite code: ${invitation.code}${expiration}${note}`;
+    const message = `${recipient}You’re invited to host a show on ${BRAND.name} — ${BRAND.tagline.toLowerCase()}, presented by Alpine Groove Guide.\n\nRegister here: ${registrationUrl.toString()}\nInvite code: ${invitation.code}${expiration}${note}`;
 
     await navigator.clipboard.writeText(message);
     setMessage(`Invite message copied for ${invitation.email || "your new host"}. Paste it into your email or text app.`);
