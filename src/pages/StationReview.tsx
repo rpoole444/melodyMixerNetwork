@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import ShowSequencePlayer from "@/components/ShowSequencePlayer";
 import { useUser } from "@/contexts/UserContext";
-import { api, PlaylistRecord } from "@/lib/api";
+import { api, AzuraCastDiscovery, PlaylistRecord } from "@/lib/api";
 import { buildShowPlayout } from "@/lib/showPlayout";
 import { formatStationDateTime, stationInputToIso, STATION_TIME_LABEL } from "@/lib/stationTime";
 import Link from "next/link";
@@ -68,6 +68,8 @@ const StationReview = () => {
   const [scheduleById, setScheduleById] = useState<Record<number, string>>({});
   const [reviewNotesById, setReviewNotesById] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [azuraDiscovery, setAzuraDiscovery] = useState<AzuraCastDiscovery | null>(null);
+  const [azuraBusy, setAzuraBusy] = useState(false);
 
   useEffect(() => {
     if (user?.role !== "admin") return;
@@ -248,6 +250,22 @@ const StationReview = () => {
     }
   };
 
+  const loadAzuraDiscovery = async (show?: PlaylistRecord) => {
+    setAzuraBusy(true);
+    try {
+      const discovery = await api.getAzuraCastDiscovery({
+        recommendedPlaylist: show?.delivery_manifest?.provider?.recommended_playlist,
+        recommendedMediaFolder: show?.delivery_manifest?.provider?.recommended_media_folder,
+      });
+      setAzuraDiscovery(discovery);
+      setMessage(show ? `Checked AzuraCast target for "${show.name}".` : "Checked AzuraCast API connection.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not check AzuraCast discovery.");
+    } finally {
+      setAzuraBusy(false);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-ink text-white">
       <Header title="Station Review" />
@@ -312,6 +330,137 @@ const StationReview = () => {
               ))}
             </select>
           </label>
+        </section>
+
+        <section className="mt-6 rounded-xl border border-cobalt/30 bg-cobalt/10 p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <p className="hf-kicker text-blue-200">AzuraCast discovery</p>
+              <h2 className="mt-2 text-2xl font-semibold">Read-only API check</h2>
+              <p className="mt-2 max-w-3xl text-sm text-paper/65">
+                Use this before upload automation. It confirms the station, playlists, folders, and recent media that AzuraCast reports without changing anything.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadAzuraDiscovery()}
+              disabled={azuraBusy}
+              className="w-fit rounded-xl border border-blue-200/40 px-4 py-3 font-semibold text-blue-100 hover:border-blue-200 disabled:cursor-wait disabled:opacity-50"
+            >
+              {azuraBusy ? "Checking..." : "Check AzuraCast"}
+            </button>
+          </div>
+
+          {azuraDiscovery ? (
+            <div className="mt-5 grid gap-4">
+              <div className="grid gap-3 md:grid-cols-4">
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Connected</p>
+                  <p className={`mt-1 font-semibold ${azuraDiscovery.connected ? "text-emerald-200" : "text-red-200"}`}>
+                    {azuraDiscovery.connected ? "Yes" : "No"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <p className="text-xs uppercase tracking-[0.2em] text-paper/45">API Key</p>
+                  <p className={`mt-1 font-semibold ${azuraDiscovery.apiKeyConfigured ? "text-emerald-200" : "text-red-200"}`}>
+                    {azuraDiscovery.apiKeyConfigured ? "Configured" : "Missing"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Station</p>
+                  <p className="mt-1 font-semibold">{azuraDiscovery.station?.name || azuraDiscovery.stationShortcode || "Unknown"}</p>
+                  <p className="mt-1 text-xs text-paper/45">ID {azuraDiscovery.stationId || "not set"}</p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Last Check</p>
+                  <p className="mt-1 font-semibold">
+                    {azuraDiscovery.lastDiscoveryAt ? new Date(azuraDiscovery.lastDiscoveryAt).toLocaleString() : "Not checked"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <h3 className="font-semibold">Playlists</h3>
+                  {azuraDiscovery.playlists.length === 0 ? (
+                    <p className="mt-2 text-sm text-paper/45">No playlists returned.</p>
+                  ) : (
+                    <div className="mt-3 grid gap-2">
+                      {azuraDiscovery.playlists.map((playlist) => (
+                        <p key={`${playlist.id}-${playlist.name}`} className="rounded-lg bg-white/5 px-3 py-2 text-sm">
+                          <span className="font-semibold">{playlist.name || "Unnamed playlist"}</span>
+                          <span className="ml-2 text-paper/45">ID {playlist.id || "unknown"}</span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <h3 className="font-semibold">Media Folders</h3>
+                  {azuraDiscovery.mediaFolders.length === 0 ? (
+                    <p className="mt-2 text-sm text-paper/45">No folder list returned. Some AzuraCast hosts do not expose this endpoint.</p>
+                  ) : (
+                    <div className="mt-3 grid gap-2">
+                      {azuraDiscovery.mediaFolders.map((folder) => (
+                        <p key={`${folder.id}-${folder.path}`} className="rounded-lg bg-white/5 px-3 py-2 text-sm">
+                          <span className="font-semibold">{folder.name || folder.path || "Unnamed folder"}</span>
+                          <span className="ml-2 text-paper/45">{folder.path || folder.id}</span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-ink p-4">
+                <h3 className="font-semibold">Recent Media Examples</h3>
+                {azuraDiscovery.recentMedia.length === 0 ? (
+                  <p className="mt-2 text-sm text-paper/45">No media files returned.</p>
+                ) : (
+                  <div className="mt-3 grid gap-2">
+                    {azuraDiscovery.recentMedia.map((media) => (
+                      <p key={`${media.id}-${media.path}`} className="rounded-lg bg-white/5 px-3 py-2 text-sm">
+                        <span className="font-semibold">{media.title || media.name || "Untitled media"}</span>
+                        {media.artist && <span className="ml-2 text-paper/60">{media.artist}</span>}
+                        <span className="ml-2 text-paper/35">{media.path || media.id}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <p className="text-sm text-paper/50">Recommended Playlist From Manifest</p>
+                  <p className="mt-1 font-semibold">{azuraDiscovery.recommendedPlaylist.name || "No manifest playlist checked"}</p>
+                  <p className={`mt-1 text-sm ${azuraDiscovery.recommendedPlaylist.found ? "text-emerald-200" : "text-paper/45"}`}>
+                    {azuraDiscovery.recommendedPlaylist.found ? "Matched in AzuraCast" : "No matching playlist yet"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-ink p-4">
+                  <p className="text-sm text-paper/50">Recommended Folder From Manifest</p>
+                  <p className="mt-1 font-semibold">{azuraDiscovery.recommendedMediaFolder.name || "No manifest folder checked"}</p>
+                  <p className={`mt-1 text-sm ${azuraDiscovery.recommendedMediaFolder.found ? "text-emerald-200" : "text-paper/45"}`}>
+                    {azuraDiscovery.recommendedMediaFolder.found ? "Matched in AzuraCast" : "No matching folder yet"}
+                  </p>
+                </div>
+              </div>
+
+              {azuraDiscovery.errors.length > 0 && (
+                <div className="rounded-xl border border-red-300/30 bg-red-950/30 p-4 text-sm text-red-100">
+                  <p className="font-semibold">Discovery warnings</p>
+                  <ul className="mt-2 list-disc pl-5">
+                    {azuraDiscovery.errors.map((error, index) => (
+                      <li key={`${error.source}-${index}`}>{error.source}: {error.message}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-paper/50">No discovery check has been run in this browser session.</p>
+          )}
         </section>
 
         {message && <p className="mt-6 rounded-xl border border-signal/40 bg-signal/10 p-3 text-sm text-[#ffd5c9]">{message}</p>}
@@ -481,6 +630,14 @@ const StationReview = () => {
                       </div>
                     </div>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => loadAzuraDiscovery(show)}
+                    disabled={azuraBusy}
+                    className="mt-4 rounded-xl border border-blue-200/40 px-4 py-3 text-sm font-semibold text-blue-100 hover:border-blue-200 disabled:cursor-wait disabled:opacity-50"
+                  >
+                    Check AzuraCast Target for This Show
+                  </button>
                   <details className="mt-4 rounded-xl border border-white/10 bg-ink p-4">
                     <summary className="cursor-pointer font-semibold">Stream Export Manifest</summary>
                     <pre className="mt-4 max-h-72 overflow-auto text-xs text-paper/70">

@@ -304,6 +304,70 @@ export type RadioNowPlaying = {
   };
 };
 
+export type AzuraCastDiscovery = {
+  ok: boolean;
+  connected: boolean;
+  lastDiscoveryAt?: string;
+  stationId?: string | null;
+  stationShortcode?: string | null;
+  baseUrl?: string | null;
+  streamUrl?: string | null;
+  publicPlayerUrl?: string | null;
+  apiKeyConfigured: boolean;
+  station?: {
+    id?: number | string | null;
+    name?: string | null;
+    shortcode?: string | null;
+    listenUrl?: string | null;
+    publicPlayerUrl?: string | null;
+  } | null;
+  playlists: Array<{
+    id?: number | string | null;
+    name?: string | null;
+    type?: string | null;
+    source?: string | null;
+    enabled?: boolean | null;
+    numSongs?: number | null;
+  }>;
+  mediaFolders: Array<{
+    id?: number | string | null;
+    name?: string | null;
+    path?: string | null;
+  }>;
+  recentMedia: Array<{
+    id?: number | string | null;
+    name?: string | null;
+    path?: string | null;
+    title?: string | null;
+    artist?: string | null;
+    album?: string | null;
+    length?: number | null;
+    playlist?: string | null;
+    updatedAt?: string | null;
+  }>;
+  recommendedPlaylist: {
+    name?: string | null;
+    found: boolean;
+    playlist?: {
+      id?: number | string | null;
+      name?: string | null;
+    } | null;
+  };
+  recommendedMediaFolder: {
+    name?: string | null;
+    found: boolean;
+    folder?: {
+      id?: number | string | null;
+      name?: string | null;
+      path?: string | null;
+    } | null;
+  };
+  errors: Array<{
+    source?: string;
+    message?: string;
+  }>;
+};
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api/v1";
 
 const AUTH_TOKEN_KEY = "melody_mixer_auth_token";
@@ -665,6 +729,19 @@ export const api = {
   async getRadioNowPlaying(): Promise<RadioNowPlaying> {
     const response = await authFetch(`${API_BASE_URL}/station/now_playing`, {
       cache: "no-store",
+    });
+
+    return handleResponse(response);
+  },
+
+  async getAzuraCastDiscovery(input?: { recommendedPlaylist?: string; recommendedMediaFolder?: string }): Promise<AzuraCastDiscovery> {
+    const params = new URLSearchParams();
+    if (input?.recommendedPlaylist) params.set("recommended_playlist", input.recommendedPlaylist);
+    if (input?.recommendedMediaFolder) params.set("recommended_media_folder", input.recommendedMediaFolder);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    const response = await authFetch(`${API_BASE_URL}/station/azuracast_discovery${query}`, {
+      cache: "no-store",
+      credentials: "include",
     });
 
     return handleResponse(response);
