@@ -250,8 +250,57 @@ export type StreamStatus = {
     base_url?: string | null;
     station_id?: string | null;
     station_shortcode?: string | null;
+    public_player_url?: string | null;
     api_key_configured?: boolean;
     now_playing_url?: string | null;
+  };
+};
+
+export type RadioNowPlaying = {
+  ok: boolean;
+  fetched_at?: string;
+  error?: string | null;
+  stationName: string;
+  stationShortcode: string;
+  isPublic: boolean;
+  streamUrl?: string | null;
+  publicPlayerUrl?: string | null;
+  nowPlaying: {
+    title?: string | null;
+    artist?: string | null;
+    album?: string | null;
+    text?: string | null;
+    art?: string | null;
+    playlist?: string | null;
+    elapsed?: number | null;
+    duration?: number | null;
+  };
+  playingNext: {
+    title?: string | null;
+    artist?: string | null;
+    album?: string | null;
+    text?: string | null;
+    art?: string | null;
+    playlist?: string | null;
+    elapsed?: number | null;
+    duration?: number | null;
+  };
+  listeners: {
+    total: number;
+    unique: number;
+    current: number;
+  };
+  live: {
+    isLive: boolean;
+    streamerName?: string | null;
+  };
+  azuracast?: {
+    configured: boolean;
+    baseUrl?: string | null;
+    stationId?: string | null;
+    stationShortcode?: string | null;
+    nowPlayingUrl?: string | null;
+    apiKeyConfigured?: boolean;
   };
 };
 
@@ -607,6 +656,14 @@ export const api = {
 
   async getStreamStatus(): Promise<StreamStatus> {
     const response = await authFetch(`${API_BASE_URL}/station/stream_status`, {
+      cache: "no-store",
+    });
+
+    return handleResponse(response);
+  },
+
+  async getRadioNowPlaying(): Promise<RadioNowPlaying> {
+    const response = await authFetch(`${API_BASE_URL}/station/now_playing`, {
       cache: "no-store",
     });
 
