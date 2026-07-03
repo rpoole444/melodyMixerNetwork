@@ -202,6 +202,15 @@ export type StreamManifest = {
     next_steps?: string[];
     api_notes?: string;
   };
+  azuracast?: {
+    media_id?: number | string;
+    playlist_id?: number | string;
+    playlist_name?: string;
+    remote_path?: string;
+    uploaded_at?: string;
+    assigned_at?: string;
+    assignment_response?: Record<string, unknown>;
+  };
   show?: {
     id?: number;
     title?: string;
@@ -821,6 +830,15 @@ export const api = {
 
   async renderBroadcastMaster(id: number): Promise<PlaylistRecord> {
     const response = await authFetch(`${API_BASE_URL}/playlists/${id}/render_master`, {
+      method: "POST",
+      credentials: "include",
+    });
+
+    return handleResponse(response);
+  },
+
+  async deliverShowToAzuraCast(id: number): Promise<PlaylistRecord> {
+    const response = await authFetch(`${API_BASE_URL}/playlists/${id}/deliver_to_azuracast`, {
       method: "POST",
       credentials: "include",
     });

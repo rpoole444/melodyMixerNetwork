@@ -250,6 +250,28 @@ const StationReview = () => {
     }
   };
 
+  const uploadMasterToAzuraCast = async (show: PlaylistRecord) => {
+    if (show.status !== "scheduled") {
+      setMessage("Schedule the show before uploading it to AzuraCast.");
+      return;
+    }
+    if (show.render_status !== "ready" || !show.rendered_master_audio_file?.url) {
+      setMessage("Build and approve the broadcast master before uploading it to AzuraCast.");
+      return;
+    }
+
+    setBusyId(show.id);
+    try {
+      const nextShow = await api.deliverShowToAzuraCast(show.id);
+      updateShow(nextShow);
+      setMessage(`${show.name} was uploaded to AzuraCast and assigned to the configured playlist.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not upload this show to AzuraCast.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const loadAzuraDiscovery = async (show?: PlaylistRecord) => {
     setAzuraBusy(true);
     try {
@@ -558,6 +580,14 @@ const StationReview = () => {
                   </button>
                   <button
                     type="button"
+                    onClick={() => uploadMasterToAzuraCast(show)}
+                    disabled={busyId === show.id || show.status !== "scheduled" || show.render_status !== "ready" || !show.rendered_master_audio_file?.url}
+                    className="rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-ink hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Upload Master to AzuraCast
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => deleteShow(show)}
                     disabled={busyId === show.id}
                     className="rounded-xl border border-red-300/40 px-4 py-3 font-semibold text-red-100 hover:border-red-300 disabled:cursor-wait disabled:opacity-50"
@@ -627,6 +657,22 @@ const StationReview = () => {
                       <div className="rounded-xl border border-white/10 bg-ink p-4">
                         <p className="text-sm text-paper/50">AzuraCast Playlist</p>
                         <p className="mt-1 font-semibold">{show.delivery_manifest.provider.recommended_playlist || "Not set"}</p>
+                      </div>
+                    </div>
+                  )}
+                  {show.delivery_manifest.azuracast && (
+                    <div className="mt-4 grid gap-4 md:grid-cols-3">
+                      <div className="rounded-xl border border-emerald-300/20 bg-emerald-950/30 p-4">
+                        <p className="text-sm text-paper/50">AzuraCast Media ID</p>
+                        <p className="mt-1 font-semibold text-emerald-100">{show.delivery_manifest.azuracast.media_id || "Not set"}</p>
+                      </div>
+                      <div className="rounded-xl border border-emerald-300/20 bg-emerald-950/30 p-4">
+                        <p className="text-sm text-paper/50">AzuraCast Playlist</p>
+                        <p className="mt-1 font-semibold text-emerald-100">{show.delivery_manifest.azuracast.playlist_name || show.delivery_manifest.azuracast.playlist_id || "Not set"}</p>
+                      </div>
+                      <div className="rounded-xl border border-emerald-300/20 bg-emerald-950/30 p-4">
+                        <p className="text-sm text-paper/50">Remote Path</p>
+                        <p className="mt-1 break-words font-semibold text-emerald-100">{show.delivery_manifest.azuracast.remote_path || "Not set"}</p>
                       </div>
                     </div>
                   )}
