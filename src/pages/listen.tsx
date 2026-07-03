@@ -1,5 +1,6 @@
 import Header from "@/components/Header";
 import { api, PlaylistRecord, RadioNowPlaying, StreamStatus } from "@/lib/api";
+import { safeStorage } from "@/lib/safeStorage";
 import { formatStationDateTime, STATION_TIME_LABEL } from "@/lib/stationTime";
 import { useEffect, useMemo, useState } from "react";
 import { BRAND } from "@/lib/brand";
@@ -34,6 +35,7 @@ const HumanFrequencyListen = () => {
   const [message, setMessage] = useState("");
   const [streamMessage, setStreamMessage] = useState("");
   const [now, setNow] = useState(new Date());
+  const [preferPublicPlayer, setPreferPublicPlayer] = useState(() => safeStorage.get("listen:prefer-public-player", false));
 
   useEffect(() => {
     loadSchedule();
@@ -50,6 +52,10 @@ const HumanFrequencyListen = () => {
     const timer = window.setInterval(loadRadioNowPlaying, 20000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    safeStorage.set("listen:prefer-public-player", preferPublicPlayer);
+  }, [preferPublicPlayer]);
 
   const loadSchedule = async () => {
     setMessage("Tuning the Human Frequency schedule...");
@@ -154,6 +160,15 @@ const HumanFrequencyListen = () => {
               {liveStreamUrl ? (
                 <>
                   <audio controls src={liveStreamUrl} className="mt-5 w-full" />
+                  <label className="mt-3 flex items-center gap-2 text-xs text-paper/50">
+                    <input
+                      type="checkbox"
+                      checked={preferPublicPlayer}
+                      onChange={(event) => setPreferPublicPlayer(event.target.checked)}
+                      className="accent-signal"
+                    />
+                    Prefer opening the AzuraCast public player when available. Audio will still never autoplay.
+                  </label>
                   {streamStatus?.stream_detail && <p className="mt-3 text-xs text-paper/45">{streamStatus.stream_detail}</p>}
                   {radioNowPlaying?.error && <p className="mt-3 text-xs text-red-200">{radioNowPlaying.error}</p>}
                 </>
@@ -169,7 +184,7 @@ const HumanFrequencyListen = () => {
                 </button>
                 {livePublicPlayerUrl && (
                   <a href={livePublicPlayerUrl} target="_blank" rel="noreferrer" className="rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:border-signal">
-                    Open Public Player
+                    {preferPublicPlayer ? "Open Preferred Public Player" : "Open Public Player"}
                   </a>
                 )}
               </div>

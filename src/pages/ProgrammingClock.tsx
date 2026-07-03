@@ -1,6 +1,7 @@
 import Header from "@/components/Header";
 import { useUser } from "@/contexts/UserContext";
 import { api, PlaylistRecord } from "@/lib/api";
+import { safeStorage } from "@/lib/safeStorage";
 import { formatStationDateTime, stationDateInput, stationInputToIso, stationMinutesIntoDay, STATION_TIME_LABEL } from "@/lib/stationTime";
 import { useEffect, useMemo, useState } from "react";
 
@@ -34,7 +35,7 @@ const sameLocalDay = (value: string | undefined, day: string) => {
 const ProgrammingClock = () => {
   const { user } = useUser();
   const [shows, setShows] = useState<PlaylistRecord[]>([]);
-  const [selectedDay, setSelectedDay] = useState(stationDateInput(new Date()));
+  const [selectedDay, setSelectedDay] = useState(() => safeStorage.get("programming-clock:selected-day", stationDateInput(new Date())));
   const [message, setMessage] = useState("");
   const [scheduleById, setScheduleById] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -43,6 +44,10 @@ const ProgrammingClock = () => {
     if (user?.role !== "admin") return;
     loadShows();
   }, [user?.role]);
+
+  useEffect(() => {
+    safeStorage.set("programming-clock:selected-day", selectedDay);
+  }, [selectedDay]);
 
   const loadShows = async () => {
     setMessage("Loading programming clock...");

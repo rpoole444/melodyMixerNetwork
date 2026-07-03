@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import { useUser } from "@/contexts/UserContext";
 import { api, AudioFileRecord, PlaylistRecord } from "@/lib/api";
 import { filterAudioLibrary, formatAudioDuration, LibraryFilters } from "@/lib/audioLibrary";
+import { safeStorage } from "@/lib/safeStorage";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useState } from "react";
 
@@ -21,8 +22,8 @@ const Library = () => {
   const router = useRouter();
   const [audioFiles, setAudioFiles] = useState<AudioFileRecord[]>([]);
   const [editableShows, setEditableShows] = useState<PlaylistRecord[]>([]);
-  const [selectedShowId, setSelectedShowId] = useState("new");
-  const [filters, setFilters] = useState(initialFilters);
+  const [selectedShowId, setSelectedShowId] = useState(() => safeStorage.get("library:selected-show", "new"));
+  const [filters, setFilters] = useState<LibraryFilters>(() => safeStorage.get("library:filters", initialFilters));
   const [visibleCount, setVisibleCount] = useState(24);
   const [message, setMessage] = useState("");
   const [deletingAudioId, setDeletingAudioId] = useState<number | null>(null);
@@ -59,6 +60,14 @@ const Library = () => {
     setFilters((current) => ({ ...current, [key]: value }));
     setVisibleCount(24);
   };
+
+  useEffect(() => {
+    safeStorage.set("library:filters", filters);
+  }, [filters]);
+
+  useEffect(() => {
+    safeStorage.set("library:selected-show", selectedShowId);
+  }, [selectedShowId]);
 
   const addToShow = (audioFile: AudioFileRecord) => {
     const query = selectedShowId === "new"
@@ -163,7 +172,7 @@ const Library = () => {
                   <option value="clean">No explicit flag</option>
                   <option value="explicit">Explicit only</option>
                 </select>
-                <button type="button" onClick={() => setFilters(initialFilters)} className="rounded-xl border border-white/15 px-3 py-3 font-semibold text-white hover:border-signal">
+                <button type="button" onClick={() => { setFilters(initialFilters); safeStorage.remove("library:filters"); }} className="rounded-xl border border-white/15 px-3 py-3 font-semibold text-white hover:border-signal">
                   Clear Filters
                 </button>
               </div>

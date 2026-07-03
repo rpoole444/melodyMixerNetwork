@@ -5,12 +5,32 @@ import { useUser } from "@/contexts/UserContext";
 import { api, AudioFileRecord, PlaylistRecord, ShowInput, TrackInput } from "@/lib/api";
 import { audioFileToTrack, formatAudioDuration } from "@/lib/audioLibrary";
 import { formatFileSize, validateAudioFile } from "@/lib/audioValidation";
+import { safeStorage } from "@/lib/safeStorage";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type DraftTrack = Omit<TrackInput, "id" | "kind"> & {
   album: string;
+};
+
+type SafeShowBuilderState = {
+  editingShowId: number | null;
+  existingFullShowName: string;
+  tracks: TrackInput[];
+  draftTrack: DraftTrack;
+  showTitle: string;
+  showDescription: string;
+  status: ShowInput["status"];
+  scheduledAt: string;
+  fullShowDuration?: number;
+  audioAuthorized: boolean;
+  metadataConfirmed: boolean;
+  explicitContentConfirmed: boolean;
+  containsExplicitContent: boolean;
+  librarySearch: string;
+  libraryKind: string;
+  libraryVisibility: string;
 };
 
 const emptyTrack: DraftTrack = {
@@ -26,6 +46,16 @@ const emptyTrack: DraftTrack = {
 const audioAccept = "audio/*,.mp3,.m4a,.wav,.aiff,.aif,.flac,.ogg,.webm";
 
 const secondsToInput = (seconds?: number) => (seconds && seconds > 0 ? String(Math.round(seconds)) : "");
+
+const sanitizeTrackForStorage = (track: TrackInput): TrackInput => ({
+  ...track,
+  fileUrl: "",
+});
+
+const sanitizeDraftTrackForStorage = (track: DraftTrack): DraftTrack => ({
+  ...track,
+  fileUrl: "",
+});
 
 const inferMetadataFromFilename = (fileName: string) => {
   const baseName = fileName.replace(/\.[^/.]+$/, "").replace(/[_]+/g, " ").trim();
@@ -98,6 +128,45 @@ const CreateShow = () => {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
 
+  const safeBuilderState = useMemo<SafeShowBuilderState>(
+    () => ({
+      editingShowId,
+      existingFullShowName,
+      tracks: tracks.map(sanitizeTrackForStorage),
+      draftTrack: sanitizeDraftTrackForStorage(draftTrack),
+      showTitle,
+      showDescription,
+      status,
+      scheduledAt,
+      fullShowDuration,
+      audioAuthorized,
+      metadataConfirmed,
+      explicitContentConfirmed,
+      containsExplicitContent,
+      librarySearch,
+      libraryKind,
+      libraryVisibility,
+    }),
+    [
+      editingShowId,
+      existingFullShowName,
+      tracks,
+      draftTrack,
+      showTitle,
+      showDescription,
+      status,
+      scheduledAt,
+      fullShowDuration,
+      audioAuthorized,
+      metadataConfirmed,
+      explicitContentConfirmed,
+      containsExplicitContent,
+      librarySearch,
+      libraryKind,
+      libraryVisibility,
+    ],
+  );
+
   useEffect(() => {
     if (!audioBlob) return;
 
@@ -110,6 +179,38 @@ const CreateShow = () => {
   useEffect(() => {
     loadLibraryTracks();
   }, []);
+
+  useEffect(() => {
+    if (!router.isReady || !user) return;
+    if (router.query.showId) return;
+    if (showTitle || showDescription || tracks.length > 0) return;
+
+    const saved = safeStorage.get<SafeShowBuilderState | null>("create-show:draft", null);
+    if (!saved) return;
+
+    setEditingShowId(saved.editingShowId || null);
+    setExistingFullShowName(saved.existingFullShowName || "");
+    setTracks((saved.tracks || []).map(sanitizeTrackForStorage));
+    setDraftTrack(saved.draftTrack ? sanitizeDraftTrackForStorage(saved.draftTrack) : emptyTrack);
+    setShowTitle(saved.showTitle || "");
+    setShowDescription(saved.showDescription || "");
+    setStatus(saved.status || "draft");
+    setScheduledAt(saved.scheduledAt || "");
+    setFullShowDuration(saved.fullShowDuration);
+    setAudioAuthorized(Boolean(saved.audioAuthorized));
+    setMetadataConfirmed(Boolean(saved.metadataConfirmed));
+    setExplicitContentConfirmed(Boolean(saved.explicitContentConfirmed));
+    setContainsExplicitContent(Boolean(saved.containsExplicitContent));
+    setLibrarySearch(saved.librarySearch || "");
+    setLibraryKind(saved.libraryKind || "all");
+    setLibraryVisibility(saved.libraryVisibility || "shared");
+    setMessage("Recovered your in-progress show from this browser.");
+  }, [router.isReady, router.query.showId, user, showTitle, showDescription, tracks.length]);
+
+  useEffect(() => {
+    if (!user) return;
+    safeStorage.set("create-show:draft", safeBuilderState);
+  }, [safeBuilderState, user]);
 
   const totalTracks = tracks.length;
   const readyTracks = tracks.filter((track) => track.title && track.artist).length;
@@ -502,9 +603,10 @@ const CreateShow = () => {
         router.replace(`/CreateShow?showId=${savedShow.id}`, undefined, { shallow: true });
       }
       setStatus(nextStatus);
+      safeStorage.remove("create-show:draft");
       setMessage(nextStatus === "submitted" ? "Show submitted for station review. You can track it from Host Profile." : "Show draft saved to Rails. You can find it under Host Profile > My Shows.");
     } catch (error) {
-      window.localStorage.setItem("melody:lastShowDraft", JSON.stringify({ ...showPayload, status: nextStatus }));
+      safeStorage.set("create-show:draft", { ...safeBuilderState, status: nextStatus });
       setMessage(error instanceof Error ? `${error.message} Draft saved locally.` : "Show save failed. Draft saved locally.");
     } finally {
       setIsSavingShow(false);

@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import ShowSequencePlayer from "@/components/ShowSequencePlayer";
 import { useUser } from "@/contexts/UserContext";
 import { api, AzuraCastDiscovery, PlaylistRecord } from "@/lib/api";
+import { safeStorage } from "@/lib/safeStorage";
 import { buildShowPlayout } from "@/lib/showPlayout";
 import { formatStationDateTime, stationInputToIso, STATION_TIME_LABEL } from "@/lib/stationTime";
 import Link from "next/link";
@@ -63,8 +64,8 @@ const StationReview = () => {
   const { user } = useUser();
   const [shows, setShows] = useState<PlaylistRecord[]>([]);
   const [message, setMessage] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("all");
-  const [streamTarget, setStreamTarget] = useState("local_stream");
+  const [selectedStatus, setSelectedStatus] = useState(() => safeStorage.get("station-review:selected-status", "all"));
+  const [streamTarget, setStreamTarget] = useState(() => safeStorage.get("station-review:stream-target", "local_stream"));
   const [scheduleById, setScheduleById] = useState<Record<number, string>>({});
   const [reviewNotesById, setReviewNotesById] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -76,6 +77,14 @@ const StationReview = () => {
 
     loadShows();
   }, [user?.role]);
+
+  useEffect(() => {
+    safeStorage.set("station-review:selected-status", selectedStatus);
+  }, [selectedStatus]);
+
+  useEffect(() => {
+    safeStorage.set("station-review:stream-target", streamTarget);
+  }, [streamTarget]);
 
   const filteredShows = useMemo(() => {
     if (selectedStatus === "all") return shows;
