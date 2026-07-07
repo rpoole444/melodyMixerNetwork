@@ -5,7 +5,7 @@
 - Frontend: Vercel
 - Rails API and Postgres: Heroku
 - Audio storage: private S3 bucket
-- Broadcast playback: AzuraCast, added after the application workflow is stable
+- Broadcast playback: AzuraCast
 
 This keeps Next.js on its native hosting platform and gives Rails a persistent
 application runtime, managed Postgres, release migrations, and room for future
@@ -82,9 +82,13 @@ After Vercel provides the production URL, update `FRONTEND_ORIGINS` and
 4. Upload a short audio file and confirm it remains playable after refresh.
 5. Create, save, submit, review, schedule, and reopen a short test show.
 6. Verify the scheduled show appears in Programming and on the public page.
-7. Request a password reset and verify the email link returns to Vercel.
-8. Confirm a disallowed web origin cannot make credentialed API requests.
-9. Check Heroku logs for exceptions and verify `/up` returns HTTP 200.
+7. Build and preview a broadcast master for one scheduled non-critical show.
+8. Queue an AzuraCast stream package.
+9. Run the Station Review delivery test and confirm render/package/upload/assignment results.
+10. Confirm the uploaded media appears in the configured AzuraCast playlist.
+11. Request a password reset and verify the email link returns to Vercel.
+12. Confirm a disallowed web origin cannot make credentialed API requests.
+13. Check Heroku logs for exceptions and verify `/up` returns HTTP 200.
 
 ## 4. Launch Controls
 
@@ -96,4 +100,6 @@ Before inviting hosts:
 - Add error monitoring.
 - Enable Heroku Postgres backups.
 - Attach the custom domains and verify HTTPS.
-- Keep AzuraCast in manual-export mode until several production shows pass.
+- Keep AzuraCast uploads limited to admin-triggered delivery tests until several production shows pass.
+- Confirm `AZURACAST_PLAYLIST_NAME` or `AZURACAST_PLAYLIST_ID` points to the exact intended playlist before uploading.
+- Confirm Heroku release migrations have created `playlist_timeline_events`.

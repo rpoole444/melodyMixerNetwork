@@ -298,8 +298,25 @@ const UserProfile = () => {
                                   )}
                                 </div>
                               </div>
-                              {show.full_show_audio_file?.url && <audio controls src={show.full_show_audio_file.url} className="mt-4 w-full" />}
-                            </article>
+	                              {show.full_show_audio_file?.url && <audio controls src={show.full_show_audio_file.url} className="mt-4 w-full" />}
+	                              {show.timeline_events && show.timeline_events.length > 0 && (
+	                                <details className="mt-4 rounded-xl border border-white/10 bg-ink-soft p-3">
+	                                  <summary className="cursor-pointer text-sm font-semibold text-[#ffd5c9]">Show timeline</summary>
+	                                  <div className="mt-3 space-y-2">
+	                                    {show.timeline_events.slice().reverse().slice(0, 6).map((event) => (
+	                                      <div key={event.id} className="rounded-xl border border-white/10 bg-ink p-3 text-sm">
+	                                        <div className="flex flex-wrap items-center justify-between gap-2">
+	                                          <p className="font-semibold text-white">{event.event_type.replace(/_/g, " ")}</p>
+	                                          <p className="text-xs text-paper/45">{event.occurred_at ? formatStationDateTime(event.occurred_at) : "No timestamp"}</p>
+	                                        </div>
+	                                        {event.message && <p className="mt-1 text-paper/60">{event.message}</p>}
+	                                        {event.actor_name && <p className="mt-1 text-xs text-paper/40">By {event.actor_name}</p>}
+	                                      </div>
+	                                    ))}
+	                                  </div>
+	                                </details>
+	                              )}
+	                            </article>
                           ))}
                         </div>
                       </section>

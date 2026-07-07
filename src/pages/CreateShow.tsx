@@ -127,6 +127,7 @@ const CreateShow = () => {
   const [containsExplicitContent, setContainsExplicitContent] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
+  const [showTimeline, setShowTimeline] = useState<PlaylistRecord["timeline_events"]>([]);
 
   const safeBuilderState = useMemo<SafeShowBuilderState>(
     () => ({
@@ -215,6 +216,91 @@ const CreateShow = () => {
   const totalTracks = tracks.length;
   const readyTracks = tracks.filter((track) => track.title && track.artist).length;
   const hostName = user?.hostName || "";
+  const lineupDurationSeconds = tracks.reduce((total, track) => total + (Number(track.length) || 0), 0);
+  const hasFullShowAudio = Boolean(fullShowFile || existingFullShowName);
+  const hasLineupAudio = tracks.length > 0 && tracks.every((track) => Boolean(track.audioFileId || track.fileUrl || track.fileName));
+  const missingDurationCount = tracks.filter((track) => (Number(track.length) || 0) <= 0).length;
+  const missingMetadataCount = tracks.filter((track) => !track.title.trim() || !track.artist.trim()).length;
+  const expectedDurationSeconds = fullShowDuration || lineupDurationSeconds;
+  const durationWarning = hasFullShowAudio && tracks.length > 0 && fullShowDuration && lineupDurationSeconds > 0 && Math.abs(fullShowDuration - lineupDurationSeconds) > 60;
+  const submissionReady = Boolean(
+    showTitle.trim() &&
+    showDescription.trim() &&
+    hostName &&
+    (hasFullShowAudio || hasLineupAudio) &&
+    expectedDurationSeconds > 0 &&
+    missingDurationCount === 0 &&
+    missingMetadataCount === 0 &&
+    audioAuthorized &&
+    metadataConfirmed &&
+    explicitContentConfirmed,
+  );
+
+  const checklistItems = useMemo(
+    () => [
+      {
+        label: "Show title",
+        status: showTitle.trim() ? "complete" : "missing",
+        detail: showTitle.trim() ? "Named and ready." : "Add a clear title for the admin queue and public schedule.",
+      },
+      {
+        label: "Show notes",
+        status: showDescription.trim() ? "complete" : "missing",
+        detail: showDescription.trim() ? "Description is saved with the show." : "Describe the theme, guest, or musical direction.",
+      },
+      {
+        label: "Host",
+        status: hostName ? "complete" : "missing",
+        detail: hostName ? hostName : "Sign in with a host profile.",
+      },
+      {
+        label: "Playable audio",
+        status: hasFullShowAudio || hasLineupAudio ? "complete" : "missing",
+        detail: hasFullShowAudio ? "Complete-show audio is attached." : hasLineupAudio ? "Every lineup item has audio." : "Upload a complete show or attach/select audio for the lineup.",
+      },
+      {
+        label: "Audio duration",
+        status: expectedDurationSeconds > 0 && missingDurationCount === 0 ? "complete" : "missing",
+        detail: missingDurationCount > 0 ? `${missingDurationCount} lineup item(s) need a duration.` : expectedDurationSeconds > 0 ? `Expected length: ${formatAudioDuration(Math.round(expectedDurationSeconds))}.` : "Add audio with a readable duration.",
+      },
+      {
+        label: "Duration check",
+        status: durationWarning ? "warning" : "complete",
+        detail: durationWarning ? "Full-show length and lineup total differ by more than a minute. This is allowed, but review it before submitting." : "No duration mismatch warning.",
+      },
+      {
+        label: "Required metadata",
+        status: missingMetadataCount === 0 && (tracks.length > 0 || hasFullShowAudio) ? "complete" : "missing",
+        detail: missingMetadataCount > 0 ? `${missingMetadataCount} lineup item(s) need title and artist/speaker.` : "Lineup metadata is usable for review.",
+      },
+      {
+        label: "Permissions",
+        status: audioAuthorized && metadataConfirmed && explicitContentConfirmed ? "complete" : "missing",
+        detail: "Confirm audio rights, accurate metadata, and explicit-content status before submitting.",
+      },
+      {
+        label: "Submit readiness",
+        status: submissionReady ? "complete" : "missing",
+        detail: submissionReady ? "Ready to submit for station review." : "Save a draft any time; finish missing items before submitting.",
+      },
+    ],
+    [
+      audioAuthorized,
+      durationWarning,
+      expectedDurationSeconds,
+      explicitContentConfirmed,
+      hasFullShowAudio,
+      hasLineupAudio,
+      hostName,
+      metadataConfirmed,
+      missingDurationCount,
+      missingMetadataCount,
+      showDescription,
+      showTitle,
+      submissionReady,
+      tracks.length,
+    ],
+  );
 
   const showPayload: ShowInput = useMemo(
     () => ({
@@ -306,6 +392,7 @@ const CreateShow = () => {
     setMetadataConfirmed(Boolean(show.metadata_confirmed));
     setExplicitContentConfirmed(Boolean(show.explicit_content_confirmed));
     setContainsExplicitContent(Boolean(show.contains_explicit_content));
+    setShowTimeline(show.timeline_events || []);
     setTracks(
       [...show.songs]
         .sort((a, b) => (a.position || 0) - (b.position || 0))
@@ -742,6 +829,44 @@ const CreateShow = () => {
                 <div className="flex justify-between text-xs text-paper/70"><span>Uploading audio</span><span>{uploadProgress}%</span></div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper/10"><div className="h-full bg-signal transition-all" style={{ width: `${uploadProgress}%` }} /></div>
               </div>
+            )}
+            <div className="mt-5 rounded-xl border border-white/10 bg-ink p-4">
+              <h2 className="font-semibold">Show checklist</h2>
+              <p className="mt-1 text-sm text-paper/50">This updates as you build. Warnings are review notes; missing items block submission.</p>
+              <div className="mt-4 space-y-2">
+                {checklistItems.map((item) => (
+                  <div key={item.label} className="rounded-xl border border-white/10 bg-ink-soft p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-white">{item.label}</p>
+                        <p className="mt-1 text-xs text-paper/55">{item.detail}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${
+                        item.status === "complete" ? "bg-emerald-400/15 text-emerald-200" : item.status === "warning" ? "bg-signal/15 text-[#ffd5c9]" : "bg-red-400/15 text-red-200"
+                      }`}>
+                        {item.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {showTimeline && showTimeline.length > 0 && (
+              <details className="mt-5 rounded-xl border border-white/10 bg-ink p-4">
+                <summary className="cursor-pointer font-semibold">Show Timeline</summary>
+                <div className="mt-4 space-y-3">
+                  {showTimeline.slice().reverse().map((event) => (
+                    <div key={event.id} className="rounded-xl border border-white/10 bg-ink-soft p-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold text-white">{event.event_type.replace(/_/g, " ")}</p>
+                        <p className="text-xs text-paper/45">{event.occurred_at ? new Date(event.occurred_at).toLocaleString() : "No timestamp"}</p>
+                      </div>
+                      {event.message && <p className="mt-1 text-paper/60">{event.message}</p>}
+                      {event.actor_name && <p className="mt-1 text-xs text-paper/40">By {event.actor_name}</p>}
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
             <div className="mt-5 rounded-xl border border-white/10 bg-ink p-4">
               <h2 className="font-semibold">Ready to submit?</h2>

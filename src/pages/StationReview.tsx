@@ -1,7 +1,7 @@
 import Header from "@/components/Header";
 import ShowSequencePlayer from "@/components/ShowSequencePlayer";
 import { useUser } from "@/contexts/UserContext";
-import { api, AzuraCastDiscovery, PlaylistRecord } from "@/lib/api";
+import { api, AzuraCastDiscovery, DeliveryTestReport, PlaylistRecord } from "@/lib/api";
 import { safeStorage } from "@/lib/safeStorage";
 import { buildShowPlayout } from "@/lib/showPlayout";
 import { formatStationDateTime, stationInputToIso, STATION_TIME_LABEL } from "@/lib/stationTime";
@@ -42,6 +42,22 @@ const formatTrackDuration = (seconds = 0) => {
 
 const showDurationSeconds = (show: PlaylistRecord) => show.songs.reduce((total, song) => total + (song.duration || 0), 0);
 
+const deliveryStepClass = (status?: string) => {
+  if (status === "succeeded") return "border-emerald-300/30 bg-emerald-950/30 text-emerald-100";
+  if (status === "failed") return "border-red-300/30 bg-red-950/30 text-red-100";
+  if (status === "skipped" || status === "needs_configuration") return "border-signal/35 bg-signal/10 text-[#ffd5c9]";
+  if (status === "running") return "border-blue-200/30 bg-cobalt/10 text-blue-100";
+  return "border-white/10 bg-ink text-paper/60";
+};
+
+const renderHealth = (show: PlaylistRecord) => {
+  const report = show.delivery_manifest?.render_quality_report;
+  if (show.render_status === "failed" || (report?.ffmpeg_errors?.length || 0) > 0) return "error";
+  if ((report?.clipping_warnings?.length || 0) > 0 || report?.normalization_mode === "one-pass") return "warning";
+  if (show.render_status === "ready") return "healthy";
+  return "missing";
+};
+
 const showReadinessIssues = (show: PlaylistRecord) => {
   if (show.full_show_audio_file?.url) return [];
 
@@ -71,6 +87,7 @@ const StationReview = () => {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [azuraDiscovery, setAzuraDiscovery] = useState<AzuraCastDiscovery | null>(null);
   const [azuraBusy, setAzuraBusy] = useState(false);
+  const [deliveryTestById, setDeliveryTestById] = useState<Record<number, DeliveryTestReport>>({});
 
   useEffect(() => {
     if (user?.role !== "admin") return;
@@ -294,6 +311,26 @@ const StationReview = () => {
       setMessage(error instanceof Error ? error.message : "Could not check AzuraCast discovery.");
     } finally {
       setAzuraBusy(false);
+    }
+  };
+
+  const runDeliveryTest = async (show: PlaylistRecord) => {
+    if (show.status !== "scheduled") {
+      setMessage("Schedule the show before running the AzuraCast delivery test.");
+      return;
+    }
+
+    setBusyId(show.id);
+    setMessage(`Running AzuraCast delivery test for ${show.name}...`);
+    try {
+      const response = await api.runAzuraCastDeliveryTest(show.id);
+      updateShow(response.playlist);
+      setDeliveryTestById((current) => ({ ...current, [show.id]: response.report }));
+      setMessage(`${show.name} delivery test finished with status: ${response.report.status || "completed"}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "AzuraCast delivery test failed.");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -597,6 +634,14 @@ const StationReview = () => {
                   </button>
                   <button
                     type="button"
+                    onClick={() => runDeliveryTest(show)}
+                    disabled={busyId === show.id || show.status !== "scheduled" || showReadinessIssues(show).length > 0}
+                    className="rounded-xl border border-emerald-300/40 px-4 py-3 font-semibold text-emerald-100 hover:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Run Delivery Test
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => deleteShow(show)}
                     disabled={busyId === show.id}
                     className="rounded-xl border border-red-300/40 px-4 py-3 font-semibold text-red-100 hover:border-red-300 disabled:cursor-wait disabled:opacity-50"
@@ -632,10 +677,67 @@ const StationReview = () => {
                           Open Broadcast Master
                         </a>
                       </div>
+	                    )}
+	                  </div>
+                    {show.delivery_manifest?.render_quality_report && (
+                      <details className="mt-4 rounded-xl border border-white/10 bg-ink p-4">
+                        <summary className="cursor-pointer font-semibold">
+                          Render Quality: {renderHealth(show)}
+                        </summary>
+                        <div className="mt-4 grid gap-3 md:grid-cols-3">
+                          <div className="rounded-xl border border-white/10 bg-ink-soft p-3">
+                            <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Normalization</p>
+                            <p className="mt-1 font-semibold">{show.delivery_manifest.render_quality_report.normalization_mode || "not measured"}</p>
+                          </div>
+                          <div className="rounded-xl border border-white/10 bg-ink-soft p-3">
+                            <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Target LUFS</p>
+                            <p className="mt-1 font-semibold">{show.delivery_manifest.render_quality_report.target_loudness?.integrated_lufs || "not set"}</p>
+                          </div>
+                          <div className="rounded-xl border border-white/10 bg-ink-soft p-3">
+                            <p className="text-xs uppercase tracking-[0.2em] text-paper/45">True Peak Target</p>
+                            <p className="mt-1 font-semibold">{show.delivery_manifest.render_quality_report.target_loudness?.true_peak_db || "not set"}</p>
+                          </div>
+                        </div>
+                        {(show.delivery_manifest.render_quality_report.clipping_warnings?.length || 0) > 0 && (
+                          <div className="mt-4 rounded-xl border border-signal/35 bg-signal/10 p-3 text-sm text-[#ffd5c9]">
+                            <p className="font-semibold">Clipping / peak warnings</p>
+                            <ul className="mt-2 list-disc pl-5">
+                              {show.delivery_manifest.render_quality_report.clipping_warnings?.map((warning, index) => (
+                                <li key={index}>{String(warning.message || JSON.stringify(warning))}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {(show.delivery_manifest.render_quality_report.ffmpeg_errors?.length || 0) > 0 && (
+                          <div className="mt-4 rounded-xl border border-red-300/30 bg-red-950/30 p-3 text-sm text-red-100">
+                            <p className="font-semibold">Render errors</p>
+                            <ul className="mt-2 list-disc pl-5">
+                              {show.delivery_manifest.render_quality_report.ffmpeg_errors?.map((error, index) => (
+                                <li key={index}>{String(error.message || JSON.stringify(error))}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        <div className="mt-4 grid gap-3 md:grid-cols-2">
+                          <div className="rounded-xl border border-white/10 bg-ink-soft p-3">
+                            <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Rendered At</p>
+                            <p className="mt-1 text-sm">{show.delivery_manifest.render_quality_report.rendered_at ? new Date(show.delivery_manifest.render_quality_report.rendered_at).toLocaleString() : "not available"}</p>
+                          </div>
+                          <div className="rounded-xl border border-white/10 bg-ink-soft p-3">
+                            <p className="text-xs uppercase tracking-[0.2em] text-paper/45">Output</p>
+                            <p className="mt-1 break-words text-sm">{String(show.delivery_manifest.render_quality_report.output_file?.name || show.delivery_manifest.render_quality_report.output_file?.s3_key || "not available")}</p>
+                          </div>
+                        </div>
+                        <details className="mt-4 rounded-xl border border-white/10 bg-ink-soft p-3">
+                          <summary className="cursor-pointer text-sm font-semibold text-[#ffd5c9]">Full render report</summary>
+                          <pre className="mt-3 max-h-72 overflow-auto text-xs text-paper/70">
+                            {JSON.stringify(show.delivery_manifest.render_quality_report, null, 2)}
+                          </pre>
+                        </details>
+                      </details>
                     )}
-                  </div>
-                </section>
-              )}
+	                </section>
+	              )}
 
               {show.delivery_manifest?.reference && (
                 <section className="border-b border-white/10 p-5">
@@ -685,16 +787,41 @@ const StationReview = () => {
                       </div>
                     </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => loadAzuraDiscovery(show)}
-                    disabled={azuraBusy}
-                    className="mt-4 rounded-xl border border-blue-200/40 px-4 py-3 text-sm font-semibold text-blue-100 hover:border-blue-200 disabled:cursor-wait disabled:opacity-50"
-                  >
-                    Check AzuraCast Target for This Show
-                  </button>
-                  <details className="mt-4 rounded-xl border border-white/10 bg-ink p-4">
-                    <summary className="cursor-pointer font-semibold">Stream Export Manifest</summary>
+	                  <button
+	                    type="button"
+	                    onClick={() => loadAzuraDiscovery(show)}
+	                    disabled={azuraBusy}
+	                    className="mt-4 rounded-xl border border-blue-200/40 px-4 py-3 text-sm font-semibold text-blue-100 hover:border-blue-200 disabled:cursor-wait disabled:opacity-50"
+	                  >
+	                    Check AzuraCast Target for This Show
+	                  </button>
+                  {(deliveryTestById[show.id] || show.delivery_manifest.azuracast_delivery_test) && (
+                    <details className="mt-4 rounded-xl border border-emerald-300/20 bg-emerald-950/20 p-4">
+                      <summary className="cursor-pointer font-semibold">AzuraCast Delivery Test</summary>
+                      <div className="mt-4 space-y-3">
+                        <p className="text-sm text-paper/60">
+                          Status: {(deliveryTestById[show.id] || show.delivery_manifest.azuracast_delivery_test)?.status || "unknown"}
+                        </p>
+                        {(deliveryTestById[show.id] || show.delivery_manifest.azuracast_delivery_test)?.steps?.map((step) => (
+                          <div key={step.key} className={`rounded-xl border p-3 text-sm ${deliveryStepClass(step.status)}`}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="font-semibold">{step.label}</p>
+                              <span className="rounded-full bg-black/20 px-2 py-1 text-xs">{step.status}</span>
+                            </div>
+                            {step.message && <p className="mt-2">{step.message}</p>}
+                            {step.finished_at && <p className="mt-1 text-xs opacity-70">{new Date(step.finished_at).toLocaleString()}</p>}
+                            {step.details && Object.keys(step.details).length > 0 && (
+                              <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-black/20 p-2 text-xs">
+                                {JSON.stringify(step.details, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+	                  <details className="mt-4 rounded-xl border border-white/10 bg-ink p-4">
+	                    <summary className="cursor-pointer font-semibold">Stream Export Manifest</summary>
                     <pre className="mt-4 max-h-72 overflow-auto text-xs text-paper/70">
                       {JSON.stringify(show.delivery_manifest, null, 2)}
                     </pre>
@@ -703,7 +830,7 @@ const StationReview = () => {
               )}
 
               <div className="grid gap-5 p-5 lg:grid-cols-[1fr_0.8fr]">
-                <div>
+	                <div>
                   <h3 className="text-lg font-semibold">Show Lineup</h3>
                   <p className="mt-1 text-sm text-paper/50">Estimated length: {formatDuration(showDurationSeconds(show))}</p>
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
@@ -744,10 +871,27 @@ const StationReview = () => {
                       })
                     )}
                   </div>
-                </div>
+	                </div>
 
-                <div>
-                  <label className="mb-5 block text-sm font-medium text-paper/80" htmlFor={`review-${show.id}`}>
+	                <div>
+                    {show.timeline_events && show.timeline_events.length > 0 && (
+                      <details className="mb-5 rounded-xl border border-white/10 bg-ink p-4">
+                        <summary className="cursor-pointer font-semibold">Workflow Timeline</summary>
+                        <div className="mt-4 space-y-3">
+                          {show.timeline_events.slice().reverse().map((event) => (
+                            <div key={event.id} className="rounded-xl border border-white/10 bg-ink-soft p-3 text-sm">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-semibold text-white">{event.event_type.replace(/_/g, " ")}</p>
+                                <p className="text-xs text-paper/45">{event.occurred_at ? formatStationDateTime(event.occurred_at) : "No timestamp"}</p>
+                              </div>
+                              {event.message && <p className="mt-1 text-paper/60">{event.message}</p>}
+                              {event.actor_name && <p className="mt-1 text-xs text-paper/40">By {event.actor_name}</p>}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+	                  <label className="mb-5 block text-sm font-medium text-paper/80" htmlFor={`review-${show.id}`}>
                     Admin Review Notes
                     <textarea
                       id={`review-${show.id}`}

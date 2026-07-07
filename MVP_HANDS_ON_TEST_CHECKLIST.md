@@ -74,6 +74,7 @@ Severity: blocker / confusing / cosmetic
 ## 6. Build a Show
 
 - [ ] Create a show with a title and useful description.
+- [ ] Watch the Show Checklist and confirm missing items update as you edit.
 - [ ] Add a shared library song.
 - [ ] Upload a new song.
 - [ ] Record a host introduction.
@@ -93,8 +94,10 @@ Severity: blocker / confusing / cosmetic
 - [ ] Confirm audio permission.
 - [ ] Confirm metadata accuracy.
 - [ ] Mark explicit content accurately.
+- [ ] Confirm the Show Checklist says the show is ready to submit.
 - [ ] Submit the valid show.
 - [ ] Confirm the host can clearly see that it is awaiting review.
+- [ ] Open Host Profile and confirm the show timeline includes the submission.
 
 ## 8. Admin Review
 
@@ -102,8 +105,10 @@ Severity: blocker / confusing / cosmetic
 - [ ] Use Continuous Show Preview and let it advance automatically.
 - [ ] Use Previous and Next.
 - [ ] Listen to an individual item.
+- [ ] Confirm the Workflow Timeline is visible to the admin.
 - [ ] Return the show for edits with a clear note.
 - [ ] Sign in as the host and confirm the note is visible.
+- [ ] Confirm the host can see the needs-edits timeline entry.
 - [ ] Fix and resubmit the show.
 - [ ] Mark the corrected show ready.
 
@@ -120,16 +125,34 @@ Severity: blocker / confusing / cosmetic
 - [ ] Queue the scheduled show for provider-ready export.
 - [ ] Confirm package mode, asset count, duration, and ordered playout.
 - [ ] Confirm cumulative start/end offsets are correct.
+- [ ] Build a broadcast master.
+- [ ] Preview the broadcast master audio.
+- [ ] Review Render Quality and confirm warnings/errors are understandable.
 - [ ] Reopen the queued show for edits.
 - [ ] Confirm its schedule and previous package are cleared.
 
+## 10A. AzuraCast Delivery Test
+
+- [ ] Confirm Rails has `AZURACAST_API_KEY`, station id/shortcode, stream URL, now-playing URL, and `AZURACAST_PLAYLIST_NAME="Human Frequency Shows"`.
+- [ ] In Station Review, click `Check AzuraCast`.
+- [ ] Confirm the intended station and playlist are detected.
+- [ ] Schedule a non-critical short show.
+- [ ] Build and preview the broadcast master.
+- [ ] Queue an `AzuraCast AutoDJ` stream package.
+- [ ] Click `Run Delivery Test`.
+- [ ] Confirm render, package, upload, and playlist-assignment steps succeed.
+- [ ] Confirm now-playing is either a real match or clearly marked skipped because AutoDJ is not currently playing that show.
+- [ ] Confirm the uploaded media appears in the AzuraCast `Human Frequency Shows` playlist.
+- [ ] Confirm no API key or signed S3 URL appears in the visible manifest/report.
+
 ## 11. Public Station Page
 
-- [ ] Open Alpine Groove Guide while signed out.
+- [ ] Open `/listen` while signed out.
+- [ ] Open `/AlpineGrooveGuide` and confirm it redirects to `/listen`.
 - [ ] Confirm current, next, and upcoming shows are correct.
 - [ ] Confirm all dates and times are Mountain Time.
 - [ ] Confirm private audio URLs and admin information are not exposed.
-- [ ] Confirm the missing-stream state is understandable until AzuraCast is connected.
+- [ ] Confirm stream status and now-playing are understandable whether AzuraCast is idle or actively playing.
 
 ## 12. Mobile and Usability
 
@@ -149,5 +172,8 @@ Severity: blocker / confusing / cosmetic
 - [ ] Invalid shows cannot become ready, scheduled, or queued.
 - [ ] Adjacent shows work and overlaps do not.
 - [ ] Admin notes and status changes are visible to hosts.
+- [ ] Timeline entries make host/admin workflow history understandable.
+- [ ] Render quality warnings are visible before upload.
+- [ ] Delivery test reports upload and playlist-assignment truthfully.
 - [ ] Mobile host flow is usable without zooming.
 - [ ] All confusing or cosmetic issues are recorded for triage.

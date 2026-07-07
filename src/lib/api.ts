@@ -153,6 +153,7 @@ export type PlaylistRecord = {
     content_type?: string;
     size?: number;
   } | null;
+  timeline_events?: TimelineEventRecord[];
   full_show_audio_file?: {
     id?: number;
     name?: string;
@@ -183,6 +184,16 @@ export type PlaylistRecord = {
   created_at?: string;
 };
 
+export type TimelineEventRecord = {
+  id: number;
+  event_type: string;
+  occurred_at: string;
+  actor_name?: string | null;
+  message?: string | null;
+  system_generated: boolean;
+  metadata?: Record<string, unknown>;
+};
+
 export type StreamManifest = {
   version?: number;
   reference?: string;
@@ -211,6 +222,8 @@ export type StreamManifest = {
     assigned_at?: string;
     assignment_response?: Record<string, unknown>;
   };
+  render_quality_report?: RenderQualityReport;
+  azuracast_delivery_test?: DeliveryTestReport;
   show?: {
     id?: number;
     title?: string;
@@ -244,6 +257,53 @@ export type StreamManifest = {
     audio_file_id?: number;
     s3_key?: string;
   }>;
+};
+
+export type RenderQualityReport = {
+  input_files?: Array<Record<string, unknown>>;
+  output_file?: Record<string, unknown> | null;
+  duration_seconds?: number;
+  target_loudness?: {
+    integrated_lufs?: string;
+    true_peak_db?: string;
+    loudness_range?: string;
+  };
+  normalization_mode?: string;
+  clipping_warnings?: Array<Record<string, unknown>>;
+  ffmpeg_errors?: Array<Record<string, unknown>>;
+  metadata_tags?: Record<string, unknown>;
+  source_app?: string;
+  rendered_at?: string | null;
+};
+
+export type DeliveryTestStep = {
+  key: string;
+  label: string;
+  status: "pending" | "running" | "succeeded" | "failed" | "skipped" | "needs_configuration";
+  message?: string | null;
+  details?: Record<string, unknown>;
+  started_at?: string | null;
+  finished_at?: string | null;
+};
+
+export type DeliveryTestReport = {
+  reference?: string;
+  status?: "running" | "completed" | "failed" | "needs_configuration";
+  show?: {
+    id?: number;
+    title?: string;
+    status?: string;
+    scheduled_at?: string | null;
+  };
+  started_at?: string;
+  finished_at?: string | null;
+  steps?: DeliveryTestStep[];
+};
+
+export type DeliveryTestResponse = {
+  playlist: PlaylistRecord;
+  report: DeliveryTestReport;
+  errors?: string[];
 };
 
 export type StreamStatus = {
@@ -379,18 +439,8 @@ export type AzuraCastDiscovery = {
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api/v1";
 
-const AUTH_TOKEN_KEY = "melody_mixer_auth_token";
-
-const getAuthToken = () => (typeof window === "undefined" ? null : window.localStorage.getItem(AUTH_TOKEN_KEY));
-
-const setAuthToken = (token?: string) => {
-  if (typeof window === "undefined") return;
-  if (token) {
-    window.localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } else {
-    window.localStorage.removeItem(AUTH_TOKEN_KEY);
-  }
-};
+const getAuthToken = () => authStorage.getToken();
+const setAuthToken = (token?: string) => authStorage.setToken(token);
 
 const authFetch = (input: RequestInfo | URL, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);
@@ -845,4 +895,14 @@ export const api = {
 
     return handleResponse(response);
   },
+
+  async runAzuraCastDeliveryTest(id: number): Promise<DeliveryTestResponse> {
+    const response = await authFetch(`${API_BASE_URL}/playlists/${id}/delivery_test`, {
+      method: "POST",
+      credentials: "include",
+    });
+
+    return handleResponse(response);
+  },
 };
+import { authStorage } from "@/lib/authStorage";
